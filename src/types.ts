@@ -15,6 +15,7 @@ export interface MapState {
   imageWidth: number;
   imageHeight: number;
   gridSize: number; // pixels per grid square
+  gridNudgeDistance: number; // pixels moved by each Shift+IJKL grid nudge
   gridVisible: boolean;
   gridColor: string;
   gridOpacity: number;
@@ -168,6 +169,7 @@ export interface SavedMapState {
   imageWidth: number;
   imageHeight: number;
   gridSize: number;
+  gridNudgeDistance?: number; // Optional so older per-map saves remain readable
   gridVisible: boolean;
   gridColor: string;
   gridOpacity: number;

@@ -32,7 +32,7 @@ The player view is a clean, distraction-free window designed for display on a TV
 
 ### DM View
 - **Map Loading**: Load any image file (or a hex map / combined GM+player bundle) as your battle map
-- **Grid Overlay**: Configurable grid with adjustable size, color, opacity, and offset
+- **Grid Overlay**: Configurable grid with adjustable size, nudge distance, color, opacity, and offset
 - **Fog of War**: Reveal and hide areas of the map with adjustable brush sizes
 - **Drawing Tools**: Annotate the map with freehand drawings
 - **Block Tool**: Paint solid colored grid cells (walls, hazards, zones) — dimmed on the DM view, solid for players
@@ -50,7 +50,7 @@ The player view is a clean, distraction-free window designed for display on a TV
 - **Instant Load**: Renders the current map as soon as the window opens, centered on the map
 
 ### Persistence
-- Map state (fog, drawings, blocks, text labels, tokens, grid settings, calibration) is automatically saved
+- Map state (fog, drawings, blocks, text labels, tokens, grid settings including the nudge distance, DM view, and calibration) is automatically saved
 - Reopen a map and pick up exactly where you left off
 
 Tokens are documented in [docs/tokens.md](docs/tokens.md), with a TV-scale screenshot at `screenshots/tokens-tv.png`.
@@ -65,13 +65,19 @@ The bundle is JSON:
 {
   "format": "cartographer-views",
   "version": 1,
-  "grid": { "cell_size": 50 },  // px per grid cell — aligns the VTT grid
+  "grid": {
+    "cell_size": 50,            // px per grid cell — aligns the VTT grid
+    "nudge_distance": 1         // px moved by each Shift+IJKL nudge
+  },
+  "default_zoom": 1,            // DM view scale; 1 is native size
   "gm": "data:image/png;base64,...",     // GM image (data URL or raw SVG)
   "player": "data:image/png;base64,..."  // player image (data URL or raw SVG)
 }
 ```
 
-**Making one from two images:** click **Make Bundle** in the toolbar, pick a GM image and a player image, set the grid cell size, and save. The resulting `.json` loads like any other map — no external tools needed, any two images will do.
+The grid nudge distance and default zoom are optional, so existing bundles containing only `format`, `version`, `grid.cell_size`, `gm`, and `player` still load. For each setting, an explicit bundle value takes precedence over that map's saved state; if both omit it, the app uses the defaults (50 px grid, 1 px nudge, and 1× zoom). Older per-map saves without a saved nudge distance remain valid and use the 1 px default. `default_zoom` controls the DM map view; the player view continues to use its saved calibration.
+
+**Making one from two images:** click **Make Bundle** in the toolbar, pick a GM image and a player image, configure the grid cell size, grid nudge distance, and default zoom, and save. The resulting `.json` loads like any other map — no external tools needed, any two images will do.
 
 ### Hex Maps (`.hexm`)
 Load a `.hexm` file (via **Load Map**) to render a **hex map color-coded by terrain**. The map is generated from the file's metadata (not an image); with the **pan tool**, hovering a hex shows a pointer and **clicking it opens that hex's key** — typically an `obsidian://` link to the matching note (so a hex on the map jumps straight to its write-up in Obsidian).
@@ -173,7 +179,7 @@ npm run tauri build
 | Key | Action |
 |-----|--------|
 | `Shift+G` | Start grid calibration mode |
-| `Shift+IJKL` | Nudge grid offset (1px) |
+| `Shift+IJKL` | Nudge grid offset (map-specific distance, default 1px) |
 
 *In grid calibration mode:*
 | Key | Action |

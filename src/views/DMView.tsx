@@ -16,6 +16,7 @@ import { createEntities, rerollAll, createDrawSteelGroup, createDrawSteelCharact
 import { makeToken } from '../tokens';
 import { recordTokenChange } from '../tokenHistory';
 import { loadCartographerBundle, bundleSrcToObjectUrl } from '../cartographer';
+import { DEFAULT_MAP_SETTINGS, resolveCartographerSettings } from '../mapSettings';
 import { loadHexMapFile, buildHexMapMeta, renderHexMapSvg, buildHexLookup, describeHex, type HexMapMeta, type HexCellData } from '../hexmap';
 import {
   HistoryManager,
@@ -462,34 +463,34 @@ export function DMView() {
         return;
       }
 
-      // Shift+IJKL for grid offset nudge (1 pixel at a time)
+      // Shift+IJKL nudges by this map's configured pixel distance.
       switch (key) {
         case 'i':
           e.preventDefault();
           setState(prev => ({
             ...prev,
-            map: { ...prev.map, gridOffsetY: prev.map.gridOffsetY - 1 },
+            map: { ...prev.map, gridOffsetY: prev.map.gridOffsetY - prev.map.gridNudgeDistance },
           }));
           break;
         case 'k':
           e.preventDefault();
           setState(prev => ({
             ...prev,
-            map: { ...prev.map, gridOffsetY: prev.map.gridOffsetY + 1 },
+            map: { ...prev.map, gridOffsetY: prev.map.gridOffsetY + prev.map.gridNudgeDistance },
           }));
           break;
         case 'j':
           e.preventDefault();
           setState(prev => ({
             ...prev,
-            map: { ...prev.map, gridOffsetX: prev.map.gridOffsetX - 1 },
+            map: { ...prev.map, gridOffsetX: prev.map.gridOffsetX - prev.map.gridNudgeDistance },
           }));
           break;
         case 'l':
           e.preventDefault();
           setState(prev => ({
             ...prev,
-            map: { ...prev.map, gridOffsetX: prev.map.gridOffsetX + 1 },
+            map: { ...prev.map, gridOffsetX: prev.map.gridOffsetX + prev.map.gridNudgeDistance },
           }));
           break;
       }
@@ -622,8 +623,6 @@ export function DMView() {
         setHexLookup(null);
         imageUrl = bundleSrcToObjectUrl(bundle.gm);
         playerImageUrl = bundleSrcToObjectUrl(bundle.player);
-        // The bundle's cell size is authoritative — align the VTT grid to it.
-        gridSizeOverride = bundle.grid?.cell_size ?? null;
       } else {
         const fileData = await readFile(selected);
         imageUrl = URL.createObjectURL(new Blob([fileData]));
@@ -633,6 +632,9 @@ export function DMView() {
 
       // Check for saved state
       const savedState = await loadMapState(selected);
+      const resolvedBundleSettings = bundle
+        ? resolveCartographerSettings(bundle, savedState)
+        : null;
 
       // Get image dimensions (works for raster and SVG data URLs alike)
       const img = new Image();
@@ -645,9 +647,29 @@ export function DMView() {
           // clobbered by a spurious "resize" (really just a map switch).
           skipNextViewportAdjustRef.current = true;
           newState = applySavedState(state, savedState, imageUrl, playerImageUrl);
+          if (resolvedBundleSettings) {
+            const gridSizeChanged = newState.map.gridSize !== resolvedBundleSettings.gridSize;
+            newState = {
+              ...newState,
+              map: {
+                ...newState.map,
+                gridSize: resolvedBundleSettings.gridSize,
+                gridNudgeDistance: resolvedBundleSettings.gridNudgeDistance,
+              },
+              // Grid-size changes reset fog just like the Grid Settings
+              // control, so the restored cells still align to the active grid.
+              fog: gridSizeChanged
+                ? initializeFog(img.width, img.height, resolvedBundleSettings.gridSize)
+                : newState.fog,
+              view: { ...newState.view, scale: resolvedBundleSettings.defaultZoom },
+            };
+          }
         } else {
           // Initialize fresh state
-          const gridSize = gridSizeOverride ?? state.map.gridSize;
+          const gridSize = resolvedBundleSettings?.gridSize ?? gridSizeOverride ?? state.map.gridSize;
+          const gridNudgeDistance = resolvedBundleSettings?.gridNudgeDistance
+            ?? DEFAULT_MAP_SETTINGS.gridNudgeDistance;
+          const defaultZoom = resolvedBundleSettings?.defaultZoom ?? DEFAULT_MAP_SETTINGS.defaultZoom;
           const fog = initializeFog(img.width, img.height, gridSize);
           // Center the player view on the map. playerViewOffset is the
           // viewport's top-left in map coords, so we offset by half the
@@ -667,13 +689,14 @@ export function DMView() {
               imageWidth: img.width,
               imageHeight: img.height,
               gridSize,
+              gridNudgeDistance,
               gridOffsetX: 0,
               gridOffsetY: 0,
             },
             fog,
             drawings: [],
             laserPoints: [],
-            view: { scale: 1, offsetX: 0, offsetY: 0 },
+            view: { scale: defaultZoom, offsetX: 0, offsetY: 0 },
             playerViewOffset: { x: img.width / 2 - viewW / 2, y: img.height / 2 - viewH / 2 },
           };
         }
@@ -1306,6 +1329,8 @@ export function DMView() {
       {showBundleCreator && (
         <BundleCreator
           defaultCellSize={state.map.gridSize}
+          defaultGridNudgeDistance={state.map.gridNudgeDistance}
+          defaultZoom={state.view.scale}
           onClose={() => setShowBundleCreator(false)}
         />
       )}

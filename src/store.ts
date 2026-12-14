@@ -1,5 +1,6 @@
 import { emit, listen } from '@tauri-apps/api/event';
 import { AppState, FogState, BlockState, ToolState, PlayerViewport } from './types';
+import { DEFAULT_MAP_SETTINGS } from './mapSettings';
 
 const SYNC_EVENT = 'vtt-state-sync';
 const VIEWPORT_SYNC_EVENT = 'vtt-viewport-sync';
@@ -13,7 +14,8 @@ export const createDefaultState = (): AppState => ({
     filePath: null,
     imageWidth: 0,
     imageHeight: 0,
-    gridSize: 50,
+    gridSize: DEFAULT_MAP_SETTINGS.gridSize,
+    gridNudgeDistance: DEFAULT_MAP_SETTINGS.gridNudgeDistance,
     gridVisible: true,
     gridColor: '#000000',
     gridOpacity: 0.3,
@@ -33,7 +35,7 @@ export const createDefaultState = (): AppState => ({
   laserPoints: [],
   laserColor: '#ff0000', // Default red
   view: {
-    scale: 1,
+    scale: DEFAULT_MAP_SETTINGS.defaultZoom,
     offsetX: 0,
     offsetY: 0,
   },

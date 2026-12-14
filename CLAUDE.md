@@ -74,16 +74,16 @@ Image → Grid → Fog → Drawings → Laser → Blocks
 ### Persistence
 
 - `persistence.ts`: Auto-saves to `~/.config/vtt/maps/{hash}.json` (debounced 1s)
-- Saves fog, drawings, blocks, grid settings, calibration per map
+- Saves fog, drawings, blocks, grid settings (including nudge distance), calibration, and DM view per map
 
 ### Map Formats & Loading
 
 `handleLoadMap` in `DMView.tsx` dispatches on file extension:
 - **Image** (`.jpg/.png/.gif/.webp`): loaded directly as the map.
-- **`.json` cartographer bundle** (`src/cartographer.ts`): a `{ format: 'cartographer-views', gm, player, grid }` wrapper holding two views. The DM sees `gm`, the player window sees `playerImageUrl` (`player`); `grid.cell_size` overrides the grid size. Views are data URLs or raw SVG, turned into blob URLs via `bundleSrcToObjectUrl` (blob URLs stay cheap to broadcast on every state sync).
+- **`.json` cartographer bundle** (`src/cartographer.ts`): a `{ format: 'cartographer-views', gm, player, grid, default_zoom? }` wrapper holding two views. The DM sees `gm`, the player window sees `playerImageUrl` (`player`); `grid.cell_size`, `grid.nudge_distance`, and `default_zoom` override the matching per-map saved settings when present. Missing settings fall back to `SavedMapState`, then defaults; old bundles with only `grid.cell_size` remain readable. Views are data URLs or raw SVG, turned into blob URLs via `bundleSrcToObjectUrl` (blob URLs stay cheap to broadcast on every state sync).
 - **`.hexm` hex map** (`src/hexmap.ts`): rendered to SVG, with an interactive hex layer.
 
-**Make Bundle tool** (`src/components/BundleCreator.tsx`): a modal (opened from the toolbar) that authors a cartographer bundle from two picked images. Uses `imageBytesToDataUrl` / `buildCartographerBundle` in `cartographer.ts`, and Tauri's `save` dialog + `writeTextFile` (needs `dialog:allow-save` in `src-tauri/capabilities/default.json`).
+**Make Bundle tool** (`src/components/BundleCreator.tsx`): a modal (opened from the toolbar) that authors a cartographer bundle from two picked images and configures its grid size, grid-nudge distance, and default DM zoom. Uses `imageBytesToDataUrl` / `buildCartographerBundle` in `cartographer.ts`, and Tauri's `save` dialog + `writeTextFile` (needs `dialog:allow-save` in `src-tauri/capabilities/default.json`).
 
 ### Player View Loading
 

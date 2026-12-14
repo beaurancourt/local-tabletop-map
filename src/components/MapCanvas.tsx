@@ -9,6 +9,7 @@ import { hexAtPoint, linkForHex } from '../hexmap';
 import { healthColor, healthRatio, tokenCenter, cellForPoint } from '../tokens';
 import { fitView, gmPlayerView, panView, pinchView, zoomView } from '../viewport';
 import { emptyMapPans, mapPress } from '../tokenInteraction';
+import { MAX_MAP_ZOOM } from '../mapSettings';
 
 interface MapCanvasProps {
   state: AppState;
@@ -272,7 +273,7 @@ export function MapCanvas({
     // fitting in the viewport.
     const fitScale = Math.min(width / state.map.imageWidth, height / state.map.imageHeight) || 0.1;
     const minScale = Math.min(0.1, fitScale / 2);
-    const newScale = Math.max(minScale, Math.min(5, oldScale * (1 + direction * 0.1)));
+    const newScale = Math.max(minScale, Math.min(MAX_MAP_ZOOM, oldScale * (1 + direction * 0.1)));
 
     onStateChange({
       ...state,

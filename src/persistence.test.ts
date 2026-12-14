@@ -17,7 +17,9 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(),
 }));
 
-import { applySavedState, parseSavedMapState } from './persistence';
+import { exists, writeTextFile } from '@tauri-apps/plugin-fs';
+import { appDataDir, join } from '@tauri-apps/api/path';
+import { applySavedState, parseSavedMapState, saveMapState } from './persistence';
 import { createDefaultState } from './store';
 import type { SavedMapState } from './types';
 
@@ -66,6 +68,19 @@ describe('parseSavedMapState', () => {
     expect(parseSavedMapState(JSON.stringify(saved))).toEqual(saved);
   });
 
+  it('accepts a legacy saved map without a grid nudge distance', () => {
+    const parsed = parseSavedMapState(JSON.stringify(savedState()));
+
+    expect(parsed.gridNudgeDistance).toBeUndefined();
+    expect(applySavedState(createDefaultState(), parsed, 'map-image').map.gridNudgeDistance).toBe(1);
+  });
+
+  it('accepts a saved map with the new optional nudge distance', () => {
+    const parsed = parseSavedMapState(JSON.stringify(savedState({ gridNudgeDistance: 4 })));
+
+    expect(parsed.gridNudgeDistance).toBe(4);
+  });
+
   it('rejects invalid JSON with a readable message', () => {
     expect(() => parseSavedMapState('{ nope')).toThrow(/Not valid JSON/);
   });
@@ -84,6 +99,11 @@ describe('parseSavedMapState', () => {
 
   it('rejects a state with no saved grid geometry', () => {
     expect(() => parseSavedMapState(JSON.stringify({ ...savedState(), gridSize: 'big' })))
+      .toThrow(/Not a VTT saved map state/);
+  });
+
+  it('rejects an invalid saved grid nudge distance', () => {
+    expect(() => parseSavedMapState(JSON.stringify({ ...savedState(), gridNudgeDistance: 0 })))
       .toThrow(/Not a VTT saved map state/);
   });
 });
@@ -109,10 +129,36 @@ describe('applySavedState without an image', () => {
     expect(next.map.imageWidth).toBe(800);
     expect(next.map.imageHeight).toBe(600);
     expect(next.map.gridSize).toBe(50);
+    expect(next.map.gridNudgeDistance).toBe(1);
     expect(next.map.gridOffsetX).toBe(12);
     expect(next.fog).toEqual(saved.fog);
     expect(next.drawings).toEqual(saved.drawings);
     expect(next.tokens).toEqual(saved.tokens);
     expect(next.map.hexmap).toBeNull();
+  });
+
+  it('restores a saved map-specific grid nudge distance', () => {
+    const next = applySavedState(
+      createDefaultState(),
+      savedState({ gridNudgeDistance: 4 }),
+      'map-image',
+    );
+
+    expect(next.map.gridNudgeDistance).toBe(4);
+  });
+
+  it('writes the configured nudge distance to the per-map save', async () => {
+    vi.mocked(appDataDir).mockResolvedValue('/data');
+    vi.mocked(join).mockImplementation(async (...parts: string[]) => parts.join('/'));
+    vi.mocked(exists).mockResolvedValue(true);
+    vi.mocked(writeTextFile).mockResolvedValue();
+
+    const state = createDefaultState();
+    state.map.filePath = '/maps/crypt.png';
+    state.map.gridNudgeDistance = 4;
+    await saveMapState(state);
+
+    const savedJson = vi.mocked(writeTextFile).mock.calls[0]?.[1];
+    expect(JSON.parse(savedJson ?? '{}').gridNudgeDistance).toBe(4);
   });
 });

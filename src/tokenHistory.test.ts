@@ -24,6 +24,7 @@ const stateWith = (...tokens: Token[]): AppState => ({
     imageWidth: 800,
     imageHeight: 600,
     gridSize: 50,
+    gridNudgeDistance: 1,
     gridVisible: true,
     gridColor: '#000000',
     gridOpacity: 0.3,

@@ -1,4 +1,5 @@
 import { readFile } from '@tauri-apps/plugin-fs';
+import { MAX_MAP_ZOOM } from './mapSettings';
 
 // A cartographer "both views" bundle: a thin JSON wrapper holding the GM and
 // player SVG renders of one map, plus the grid metadata. Produced by
@@ -6,19 +7,54 @@ import { readFile } from '@tauri-apps/plugin-fs';
 export interface CartographerBundle {
   format: 'cartographer-views';
   version: number;
-  grid: { cell_size: number; units?: string; ft_per_cell?: number };
+  grid?: {
+    cell_size?: number;
+    nudge_distance?: number;
+    units?: string;
+    ft_per_cell?: number;
+  };
+  default_zoom?: number;
   gm: string; // GM-facing SVG document
   player: string; // player-facing SVG document
 }
 
 function isBundle(value: unknown): value is CartographerBundle {
-  const b = value as Partial<CartographerBundle> | null;
+  if (!value || typeof value !== 'object') return false;
+  const b = value as Partial<CartographerBundle>;
   return (
-    !!b &&
     b.format === 'cartographer-views' &&
     typeof b.gm === 'string' &&
     typeof b.player === 'string'
   );
+}
+
+function validateOptionalPositiveNumber(value: unknown, property: string): void {
+  if (value === undefined) return;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`${property} must be a positive finite number`);
+  }
+}
+
+// Parse a bundle separately from the filesystem adapter so its format and
+// settings can be tested without a Tauri runtime.
+export function parseCartographerBundle(text: string): CartographerBundle {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('File is not valid JSON');
+  }
+  if (!isBundle(parsed)) {
+    throw new Error('Not a cartographer-views bundle (missing format/gm/player)');
+  }
+
+  validateOptionalPositiveNumber(parsed.grid?.cell_size, 'grid.cell_size');
+  validateOptionalPositiveNumber(parsed.grid?.nudge_distance, 'grid.nudge_distance');
+  validateOptionalPositiveNumber(parsed.default_zoom, 'default_zoom');
+  if (parsed.default_zoom !== undefined && parsed.default_zoom > MAX_MAP_ZOOM) {
+    throw new Error(`default_zoom cannot exceed ${MAX_MAP_ZOOM}`);
+  }
+  return parsed;
 }
 
 // Read and validate a cartographer bundle from disk. Throws (rather than
@@ -29,16 +65,7 @@ export async function loadCartographerBundle(
   path: string,
 ): Promise<CartographerBundle> {
   const text = new TextDecoder().decode(await readFile(path));
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error('File is not valid JSON');
-  }
-  if (!isBundle(parsed)) {
-    throw new Error('Not a cartographer-views bundle (missing format/gm/player)');
-  }
-  return parsed;
+  return parseCartographerBundle(text);
 }
 
 // Turn a bundle view into an object URL backed by a Blob. A view is either
@@ -90,18 +117,27 @@ export function imageBytesToDataUrl(bytes: Uint8Array, mime: string): string {
   return `data:${mime};base64,${btoa(binary)}`;
 }
 
+export interface CartographerBundleSettings {
+  cellSize: number;
+  nudgeDistance: number;
+  defaultZoom: number;
+}
+
 // Assemble a cartographer bundle from two already-encoded views (data URLs or
-// raw SVG) and a grid cell size. The loader treats grid.cell_size as the
-// authoritative VTT grid size.
+// raw SVG) and the map-specific settings used when the bundle is opened.
 export function buildCartographerBundle(
   gm: string,
   player: string,
-  cellSize: number,
+  settings: CartographerBundleSettings,
 ): CartographerBundle {
   return {
     format: 'cartographer-views',
     version: 1,
-    grid: { cell_size: cellSize },
+    grid: {
+      cell_size: settings.cellSize,
+      nudge_distance: settings.nudgeDistance,
+    },
+    default_zoom: settings.defaultZoom,
     gm,
     player,
   };

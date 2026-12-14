@@ -1,6 +1,7 @@
 import { readTextFile, writeTextFile, mkdir, exists } from '@tauri-apps/plugin-fs';
 import { appDataDir, join } from '@tauri-apps/api/path';
 import { AppState, SavedMapState, InitiativeEntity, InitiativeMode, DrawSteelState } from './types';
+import { resolveCartographerSettings } from './mapSettings';
 
 // Generate a hash from the map file path for unique save file naming
 function hashPath(path: string): string {
@@ -39,6 +40,7 @@ function toSavedState(state: AppState): SavedMapState | null {
     imageWidth: state.map.imageWidth,
     imageHeight: state.map.imageHeight,
     gridSize: state.map.gridSize,
+    gridNudgeDistance: state.map.gridNudgeDistance,
     gridVisible: state.map.gridVisible,
     gridColor: state.map.gridColor,
     gridOpacity: state.map.gridOpacity,
@@ -164,6 +166,8 @@ export function parseSavedMapState(text: string): SavedMapState {
     typeof saved.filePath !== 'string' ||
     !number(saved.imageWidth) || !number(saved.imageHeight) ||
     !number(saved.gridSize) || typeof saved.gridVisible !== 'boolean' ||
+    (saved.gridNudgeDistance !== undefined &&
+      (!number(saved.gridNudgeDistance) || saved.gridNudgeDistance <= 0)) ||
     typeof saved.gridColor !== 'string' || !number(saved.gridOpacity) ||
     !number(saved.gridOffsetX) || !number(saved.gridOffsetY) ||
     !object(saved.fog) || !Array.isArray((saved.fog as SavedMapState['fog']).cells) ||
@@ -193,6 +197,7 @@ export function applySavedState(
       imageWidth: savedState.imageWidth,
       imageHeight: savedState.imageHeight,
       gridSize: savedState.gridSize,
+      gridNudgeDistance: resolveCartographerSettings(null, savedState).gridNudgeDistance,
       gridVisible: savedState.gridVisible,
       gridColor: savedState.gridColor,
       gridOpacity: savedState.gridOpacity,
